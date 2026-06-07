@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Info API Explorer | Live Data Lookup</title>
+    <!-- Google Fonts + Tailwind + Font Awesome (fast & beautiful) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* custom smooth transitions & glassmorphism */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(145deg, #0b1120 0%, #111827 100%);
+            background-attachment: fixed;
+        }
+        .glass-panel {
+            background: rgba(18, 25, 45, 0.65);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 25px 40px -15px rgba(0, 0, 0, 0.4);
+            transition: all 0.2s ease;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            transition: transform 0.2s ease, border-color 0.2s;
+        }
+        .glass-card:hover {
+            border-color: rgba(99, 102, 241, 0.5);
+            transform: translateY(-2px);
+        }
+        .input-glow:focus {
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3);
+            border-color: #6366f1;
+        }
+        .response-raw {
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(4px);
+            border-radius: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .stat-badge {
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: #6ee7b7;
+        }
+        .key-highlight {
+            color: #c4b5fd;
+            font-weight: 500;
+            letter-spacing: -0.2px;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4f46e5;
+            border-radius: 10px;
+        }
+        .animate-pulse-slow {
+            animation: pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-slide {
+            animation: fadeSlide 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="max-w-6xl mx-auto px-4 py-8 md:py-12">
+        <!-- Header Section -->
+        <div class="text-center mb-10 md:mb-14">
+            <div class="inline-flex items-center gap-2 bg-indigo-500/10 backdrop-blur-sm px-4 py-1.5 rounded-full border border-indigo-500/30 mb-5">
+                <i class="fas fa-database text-indigo-400 text-sm"></i>
+                <span class="text-xs font-semibold tracking-wide text-indigo-300 uppercase">Live Intelligence API</span>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent">Info API Explorer</h1>
+            <p class="text-gray-400 max-w-2xl mx-auto mt-4 text-base md:text-lg font-light">Real-time data retrieval — enter a valid number to query the secure endpoint.</p>
+        </div>
+
+        <!-- Main Card (Glassmorphic) -->
+        <div class="glass-panel rounded-2xl p-5 md:p-7 transition-all duration-300">
+            <!-- Input Field + Query Button -->
+            <div class="flex flex-col md:flex-row gap-4 mb-8">
+                <div class="flex-1 relative">
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <i class="fas fa-search text-gray-500 text-sm"></i>
+                    </div>
+                    <input type="text" id="queryInput" placeholder="Enter phone number / lookup ID (e.g., 9876543210)" 
+                        class="w-full bg-gray-900/70 border border-gray-700 rounded-xl py-3.5 pl-11 pr-4 text-gray-200 placeholder:text-gray-500 focus:outline-none input-glow transition-all font-medium">
+                </div>
+                <button id="fetchBtn" 
+                    class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 px-8 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-indigo-900/20">
+                    <i class="fas fa-bolt"></i>
+                    <span>Fetch Data</span>
+                </button>
+            </div>
+
+            <!-- Status / Loading Indicator -->
+            <div id="statusArea" class="mb-6 hidden transition-all"></div>
+
+            <!-- Response Output Section (split into RAW + formatted) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Left: Formatted Info Card -->
+                <div class="glass-card rounded-2xl p-5 backdrop-blur-sm">
+                    <div class="flex items-center gap-3 border-b border-gray-700/60 pb-3 mb-5">
+                        <div class="w-8 h-8 rounded-full bg-indigo-500/20 flex items-center justify-center">
+                            <i class="fas fa-user-check text-indigo-400 text-sm"></i>
+                        </div>
+                        <h2 class="text-lg font-semibold text-gray-200 tracking-tight">📋 Parsed Information</h2>
+                    </div>
+                    <div id="formattedInfo" class="space-y-4 text-gray-300">
+                        <div class="flex justify-center items-center py-12 flex-col gap-3 text-gray-500">
+                            <i class="fas fa-cloud-upload-alt text-4xl opacity-40"></i>
+                            <p class="text-sm">Awaiting query. Submit a number to see enriched data.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Raw API Response -->
+                <div class="glass-card rounded-2xl p-5 backdrop-blur-sm">
+                    <div class="flex items-center justify-between border-b border-gray-700/60 pb-3 mb-4">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-code text-emerald-400 text-sm"></i>
+                            <h2 class="text-lg font-semibold text-gray-200 tracking-tight">📡 Raw API Response</h2>
+                        </div>
+                        <button id="copyRawBtn" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <i class="far fa-copy"></i> Copy
+                        </button>
+                    </div>
+                    <div id="rawResponse" class="response-raw p-4 rounded-xl text-gray-300 overflow-auto max-h-[380px] text-xs md:text-sm font-mono">
+                        <span class="text-gray-500 italic">💡 No request made yet. The response will appear here.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Extra metadata + timestamp -->
+            <div class="mt-8 pt-3 border-t border-gray-700/30 flex justify-between items-center text-xs text-gray-500">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-shield-alt text-indigo-400"></i>
+                    <span>Endpoint: <span class="font-mono text-indigo-300">exploitsindia.site/track/live.php</span></span>
+                </div>
+                <div id="timestampBox" class="font-mono"></div>
+            </div>
+        </div>
+        
+        <!-- small footer note -->
+        <div class="text-center text-gray-600 text-xs mt-8">
+            <i class="fas fa-lock"></i> Secure request | Real-time data extraction | CORS proxy enabled
+        </div>
+    </div>
+
+    <script>
+        // ---------- DOM Elements ----------
+        const queryInput = document.getElementById('queryInput');
+        const fetchBtn = document.getElementById('fetchBtn');
+        const statusArea = document.getElementById('statusArea');
+        const formattedInfoDiv = document.getElementById('formattedInfo');
+        const rawResponseDiv = document.getElementById('rawResponse');
+        const copyRawBtn = document.getElementById('copyRawBtn');
+        const timestampBox = document.getElementById('timestampBox');
+
+        // ---------- Helper Functions ----------
+        function showStatus(message, type = 'info') {
+            statusArea.classList.remove('hidden');
+            let bgClass = 'bg-blue-900/40 border-blue-500/40 text-blue-200';
+            let icon = 'fa-circle-info';
+            if (type === 'error') {
+                bgClass = 'bg-red-900/40 border-red-500/40 text-red-200';
+                icon = 'fa-circle-exclamation';
+            } else if (type === 'success') {
+                bgClass = 'bg-emerald-900/40 border-emerald-500/40 text-emerald-200';
+                icon = 'fa-circle-check';
+            } else if (type === 'loading') {
+                bgClass = 'bg-amber-900/40 border-amber-500/40 text-amber-200';
+                icon = 'fa-spinner fa-pulse';
+            }
+            statusArea.innerHTML = `
+                <div class="${bgClass} border rounded-xl p-3 flex items-center gap-3 backdrop-blur-sm fade-slide">
+                    <i class="fas ${icon} text-sm"></i>
+                    <span class="text-sm font-medium">${escapeHtml(message)}</span>
+                </div>
+            `;
+            if (type !== 'loading') {
+                setTimeout(() => {
+                    if (statusArea && !statusArea.classList.contains('hidden') && !statusArea.innerHTML.includes('fa-spinner')) {
+                        setTimeout(() => {
+                            if (statusArea) statusArea.classList.add('hidden');
+                        }, 3500);
+                    }
+                }, 3200);
+            }
+        }
+
+        function hideStatus() {
+            statusArea.classList.add('hidden');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+                return c;
+            });
+        }
+
+        // smart formatting from plaintext response (handles key:value and structured lines)
+        function formatApiResponseToNiceHtml(rawText) {
+            if (!rawText || rawText.trim() === '') {
+                return `<div class="text-center py-6 text-gray-400"><i class="fas fa-ban"></i> Empty response received.</div>`;
+            }
+            
+            // If response contains "Missing number" or "Usage:" style
+            if (rawText.includes('Missing number') || rawText.includes('Usage:') || rawText.includes('?term=')) {
+                return `
+                    <div class="bg-red-950/40 border border-red-700/50 rounded-xl p-4 text-center">
+                        <i class="fas fa-triangle-exclamation text-red-400 text-xl mb-2 block"></i>
+                        <p class="text-red-300 font-mono text-sm">${escapeHtml(rawText.trim())}</p>
+                        <p class="text-xs text-red-400/70 mt-2">Please provide a valid 10-digit number.</p>
+                    </div>
+                `;
+            }
+
+            // try to beautify the response — looks like a log with ━ and lines & fields
+            let lines = rawText.split(/\r?\n/);
+            let htmlBlocks = [];
+            let currentBlock = [];
+            let insideResult = false;
+            
+            for (let line of lines) {
+                let trimmed = line.trim();
+                if (trimmed.includes('LOOKUP RESULT') || trimmed.includes('NUMBER LOOKUP RESULT')) {
+                    if (currentBlock.length) {
+                        htmlBlocks.push(renderBlock(currentBlock));
+                        currentBlock = [];
+                    }
+                    htmlBlocks.push(`<div class="flex items-center gap-2 text-indigo-300 font-bold text-sm mt-2 mb-1"><i class="fas fa-chart-line"></i> <span>🔍 RESULT OVERVIEW</span></div>`);
+                    continue;
+                }
+                if (trimmed.startsWith('──') || trimmed.startsWith('━━')) continue;
+                
+                if (trimmed.includes(':') && !trimmed.startsWith('http') && !trimmed.startsWith('www')) {
+                    let colonIndex = trimmed.indexOf(':');
+                    let key = trimmed.substring(0, colonIndex).trim();
+                    let value = trimmed.substring(colonIndex + 1).trim();
+                    if (key && value && key.length < 30) {
+                        currentBlock.push({ key, value });
+                        insideResult = true;
+                        continue;
+                    }
+                }
+                
+                // if line contains meaningful data but no colon
+                if (trimmed.length > 2 && !trimmed.includes('──') && !trimmed.includes('━━') && !trimmed.includes('BUY API') && !trimmed.includes('SUPPORT')) {
+                    if (currentBlock.length) {
+                        htmlBlocks.push(renderBlock(currentBlock));
+                        currentBlock = [];
+                    }
+                    htmlBlocks.push(`<div class="text-gray-300 text-xs bg-white/5 p-2 rounded-md my-1">${escapeHtml(trimmed)}</div>`);
+                } else if (trimmed.includes('BUY API') || trimmed.includes('SUPPORT') || trimmed.includes('Contact')) {
+                    if (currentBlock.length) {
+                        htmlBlocks.push(renderBlock(currentBlock));
+                        currentBlock = [];
+                    }
+                    let supportText = escapeHtml(trimmed);
+                    htmlBlocks.push(`<div class="mt-4 pt-2 text-center text-gray-400 text-[11px] border-t border-gray-600/30">${supportText}</div>`);
+                }
+            }
+            if (currentBlock.length) {
+                htmlBlocks.push(renderBlock(currentBlock));
+            }
+            
+            if (htmlBlocks.length === 0) {
+                // if no structured blocks, show as plain pre
+                return `<pre class="whitespace-pre-wrap text-gray-300 text-xs">${escapeHtml(rawText)}</pre>`;
+            }
+            return htmlBlocks.join('');
+        }
+
+        function renderBlock(fieldsArray) {
+            if (!fieldsArray.length) return '';
+            let html = `<div class="bg-black/20 rounded-xl p-3 mb-3 border-l-2 border-indigo-500/60 shadow-sm">`;
+            for (let field of fieldsArray) {
+                let safeKey = escapeHtml(field.key);
+                let safeVal = escapeHtml(field.value);
+                // different icons for different keys
+                let icon = 'fas fa-tag';
+                let keyLower = safeKey.toLowerCase();
+                if (keyLower.includes('name')) icon = 'fas fa-user';
+                else if (keyLower.includes('mobile') || keyLower.includes('phone')) icon = 'fas fa-phone-alt';
+                else if (keyLower.includes('address')) icon = 'fas fa-location-dot';
+                else if (keyLower.includes('father')) icon = 'fas fa-male';
+                else if (keyLower.includes('circle')) icon = 'fas fa-globe';
+                else if (keyLower.includes('aadhaar')) icon = 'fas fa-id-card';
+                else if (keyLower.includes('alternate')) icon = 'fas fa-exchange-alt';
+                else if (keyLower.includes('email')) icon = 'fas fa-envelope';
+                else if (keyLower.includes('city') || keyLower.includes('state')) icon = 'fas fa-city';
+                
+                html += `<div class="flex items-start gap-2 py-1.5 border-b border-gray-700/40 last:border-0">
+                            <div class="w-6 pt-0.5 text-indigo-400 text-xs"><i class="${icon}"></i></div>
+                            <div class="flex-1">
+                                <span class="text-gray-400 text-xs uppercase tracking-wide font-semibold">${safeKey}</span>
+                                <div class="text-gray-200 text-sm font-medium break-words">${safeVal || '—'}</div>
+                            </div>
+                        </div>`;
+            }
+            html += `</div>`;
+            return html;
+        }
+
+        // display raw response with syntax preserving
+        function displayRawResponse(text) {
+            if (!text) {
+                rawResponseDiv.innerHTML = `<span class="text-gray-500 italic">⚠️ No response payload.</span>`;
+                return;
+            }
+            let escaped = escapeHtml(text);
+            rawResponseDiv.innerHTML = `<pre class="whitespace-pre-wrap font-mono text-xs leading-relaxed">${escaped}</pre>`;
+        }
+
+        // ---------- MAIN API CALLER with CORS PROXY + CORRECT PARAMETER ----------
+        async function fetchAPIData(phoneNumber) {
+            if (!phoneNumber || phoneNumber.trim() === '') {
+                showStatus('❌ Please enter a valid phone number / lookup ID', 'error');
+                return false;
+            }
+            // basic numeric validation (allow digits only)
+            let cleaned = phoneNumber.trim().replace(/\D/g, '');
+            if (cleaned.length < 6) {
+                showStatus('⛔ Number seems too short. Enter a valid 6-12 digit identifier.', 'error');
+                return false;
+            }
+            
+            // FIXED: correct parameter is "term" (not "exploits")
+            const targetApiUrl = `https://exploitsindia.site/track/live.php?term=${encodeURIComponent(cleaned)}`;
+            
+            // Use a reliable CORS proxy (allorigins) to bypass browser restrictions
+            const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetApiUrl)}`;
+            
+            showStatus(`⏳ Sending request for: ${cleaned} via secure gateway...`, 'loading');
+            
+            // reset previous formatted content
+            formattedInfoDiv.innerHTML = `<div class="flex justify-center items-center py-12 flex-col gap-3 text-indigo-300/70">
+                                            <i class="fas fa-spinner fa-pulse text-2xl"></i>
+                                            <p class="text-sm">Fetching real-time data...</p>
+                                          </div>`;
+            rawResponseDiv.innerHTML = `<pre class="whitespace-pre-wrap text-gray-400 italic">⏳ Waiting for API response...</pre>`;
+            
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 25000); // 25 sec timeout
+                
+                const response = await fetch(proxyUrl, {
+                    method: 'GET',
+                    signal: controller.signal,
+                    headers: {
+                        'Accept': 'application/json',
+                        'Cache-Control': 'no-cache'
+                    }
+                });
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    throw new Error(`Proxy HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const proxyData = await response.json();
+                // allorigins returns { contents: "actual response text", status: ... }
+                let actualResponseText = proxyData.contents || '';
+                if (!actualResponseText && proxyData.status && proxyData.status.url) {
+                    throw new Error('Proxy returned empty content');
+                }
+                
+                // update timestamp
+                const now = new Date();
+                timestampBox.innerHTML = `<i class="far fa-clock"></i> ${now.toLocaleString()}`;
+                
+                displayRawResponse(actualResponseText);
+                let formattedHtml = formatApiResponseToNiceHtml(actualResponseText);
+                formattedInfoDiv.innerHTML = formattedHtml;
+                
+                if (actualResponseText.includes('Missing number') || actualResponseText.length < 15 || actualResponseText.includes('?term=')) {
+                    showStatus('⚠️ API responded with error: invalid or missing parameter', 'error');
+                } else {
+                    showStatus('✅ Data loaded successfully', 'success');
+                }
+                return true;
+            } catch (err) {
+                console.error('API Fetch Error:', err);
+                let errorMsg = err.message;
+                if (err.name === 'AbortError') errorMsg = 'Request timeout (25s) — server might be slow.';
+                else if (errorMsg.includes('Failed to fetch')) errorMsg = 'Network/CORS error. Proxy may be temporarily blocked. Try again.';
+                showStatus(`🚨 Error: ${errorMsg}`, 'error');
+                formattedInfoDiv.innerHTML = `<div class="bg-red-950/30 border border-red-600/50 rounded-xl p-5 text-center">
+                                                <i class="fas fa-bug text-red-400 text-2xl mb-2"></i>
+                                                <p class="text-red-300">Failed to retrieve data</p>
+                                                <p class="text-xs text-red-400/80 mt-1">${escapeHtml(errorMsg)}</p>
+                                                <p class="text-xs text-gray-400 mt-3">💡 Tip: The API endpoint might require a valid number. Try a real 10-digit number.</p>
+                                               </div>`;
+                rawResponseDiv.innerHTML = `<span class="text-red-400 font-mono text-xs">❌ ${escapeHtml(errorMsg)}</span>`;
+                timestampBox.innerHTML = `<i class="far fa-clock"></i> Error at ${new Date().toLocaleTimeString()}`;
+                return false;
+            }
+        }
+        
+        // copy raw response to clipboard
+        function copyRawToClipboard() {
+            let rawText = rawResponseDiv.innerText || '';
+            if (!rawText || rawText.includes('Waiting for API response') || rawText.includes('No request made yet')) {
+                showStatus('📭 Nothing to copy — no API response yet.', 'info');
+                return;
+            }
+            navigator.clipboard.writeText(rawText).then(() => {
+                showStatus('📋 Raw response copied to clipboard!', 'success');
+            }).catch(() => {
+                showStatus('❌ Could not copy manually', 'error');
+            });
+        }
+        
+        // event listeners
+        fetchBtn.addEventListener('click', () => {
+            let rawNumber = queryInput.value;
+            if (!rawNumber) {
+                showStatus('🔢 Please enter a phone number or lookup ID', 'error');
+                queryInput.focus();
+                return;
+            }
+            fetchAPIData(rawNumber);
+        });
+        
+        queryInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                fetchBtn.click();
+            }
+        });
+        
+        copyRawBtn.addEventListener('click', copyRawToClipboard);
+        
+        // default timestamp on page load
+        const loadTime = new Date();
+        timestampBox.innerHTML = `<i class="far fa-clock"></i> ${loadTime.toLocaleString()}`;
+        
+        // Prefill example number for demonstration
+        if (!queryInput.value) {
+            queryInput.value = "9876543210";
+        }
+        
+        console.log('Ready | Info API Interface with CORS proxy & correct parameter');
+    </script>
+</body>
+</html>
